@@ -311,7 +311,7 @@ def _run_analysis(job_id, filename, payload):
         clip_count = int(payload.get("clip_count", 10))
         if clip_length not in (30, 60):
             clip_length = 30
-        if clip_count not in (10, 20, 30, 40):
+        if clip_count not in (5, 10, 20, 30, 40):
             clip_count = 10
         source = safe_upload(filename)
         try:
