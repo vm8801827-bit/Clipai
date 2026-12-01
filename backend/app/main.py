@@ -330,20 +330,17 @@ def _run_analysis(job_id, filename, payload):
         if clip_count not in (5, 10, 20, 30, 40):
             clip_count = 10
         source = safe_upload(filename)
-        # Gemini already understands the video's audio and visuals. Run it first and
-        # defer the much slower local Whisper pass until captions are actually rendered.
+        # Keep analysis on the multimodal Gemini path. Loading local Whisper as an
+        # automatic fallback can exhaust memory on Render's free instance and restart
+        # the server, which appears to the browser as an invalid gateway response.
+        # If Gemini is temporarily unavailable, return a readable failed job instead.
         transcript = {"duration": _video_duration(source), "segments": []}
-        try:
-            highlights = analyze_video_with_gemini(source, transcript, clip_length, clip_count)
-            engine = "Gemini video + audio"
-        except Exception as gemini_error:
-            # Only pay the Whisper transcription cost if Gemini is unavailable.
-            transcript = transcribe(filename)
-            highlights = find_highlights(transcript["segments"], transcript["duration"], clip_length, clip_count)
-            if not highlights:
-                raise gemini_error
-            engine = "Transcript fallback (Gemini temporarily unavailable)"
-        JOBS[job_id].update(status="completed", result={**transcript, "highlights": highlights, "analysis_engine": engine})
+        highlights = analyze_video_with_gemini(source, transcript, clip_length, clip_count)
+        JOBS[job_id].update(status="completed", result={
+            **transcript,
+            "highlights": highlights,
+            "analysis_engine": "Gemini video + audio"
+        })
     except HTTPException as exc:
         JOBS[job_id].update(status="failed", error=str(exc.detail))
     except Exception as exc:
