@@ -27,10 +27,13 @@ def analyze_video_with_gemini(source, transcript, clip_length, limit):
                 "Use the timestamped transcript below when it is provided; it may be empty. Find up to %s distinct self-contained "
                 "moments, each exactly %s seconds when the source video is long enough (if the source is shorter, use its full duration). Do not choose by keywords alone. Prefer "
                 "visually clear actions or reactions, expressive faces and gestures, useful insights, surprising reveals, "
-                "demonstrations, story turns and satisfying payoffs. Describe only visible evidence in visual_notes; never invent visual events. Reject static filler, greetings, introductions, "
-                "repetition, dead air and contextless fragments. Use original-video timestamps in seconds. "
-                "Start and end on natural boundaries. Return only JSON: "
-                '{"clips":[{"start":12.3,"end":42.1,"hook":"short title","reason":"why engaging","quality_score":85,"visual_notes":"visible action"}]}. '
+                "demonstrations, story turns and satisfying payoffs. Perform explicit temporal motion analysis across the full candidate window: "
+                "track whether people, hands, objects, vehicles, backgrounds or the camera visibly move; identify the strongest movement/action and when it happens. "
+                "Give each clip a motion_score from 0 to 100 based on visible movement and action (not speech energy). Prefer clips with meaningful, clear movement; "
+                "avoid static talking-head footage unless the expression, gesture or camera/action change is compelling. Do not invent motion. "
+                "Describe the observed movement in visual_notes and explain its value in reason. Reject static filler, greetings, introductions, repetition, dead air and contextless fragments. "
+                "Use original-video timestamps in seconds. Start and end on natural boundaries. Return only JSON: "
+                '{"clips":[{"start":12.3,"end":42.1,"hook":"short title","reason":"why engaging","quality_score":85,"motion_score":90,"visual_notes":"person stands, turns and gestures toward the object"}]}. '
                 "Score editorial quality, not guaranteed virality. Transcript: %s"
             ) % (limit, clip_length, transcript_text[:24000])
             model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -81,7 +84,8 @@ def analyze_video_with_gemini(source, transcript, clip_length, limit):
                 spoken = " ".join(x["text"] for x in transcript["segments"] if x["start"] < end and x["end"] > start)
                 clips.append({
                     "start": round(start, 2), "end": round(end, 2), "duration": round(end-start, 2),
-                    "score": max(1, min(99, float(item.get("quality_score", 50)))),
+                    "score": max(1, min(99, round(0.65 * float(item.get("quality_score", 50)) + 0.35 * float(item.get("motion_score", 50)), 1))),
+                    "motion_score": max(0, min(100, float(item.get("motion_score", 50)))),
                     "hook": str(item.get("hook", "AI highlight"))[:160],
                     "reason": str(item.get("reason", ""))[:300],
                     "visual_notes": str(item.get("visual_notes", ""))[:240], "text": spoken[:600]
