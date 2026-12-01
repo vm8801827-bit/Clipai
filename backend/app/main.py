@@ -303,10 +303,26 @@ async def upload_video(file: UploadFile = File(...)):
         raise
     return {"filename": name, "original_name": file.filename, "size": size}
 
+def _video_duration(source):
+    """Read container metadata only; avoid decoding the full audio before AI analysis."""
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(source)],
+        capture_output=True, text=True, timeout=30
+    )
+    if result.returncode:
+        raise HTTPException(422, "Could not read this video's duration. Try an MP4 video.")
+    try:
+        duration = float(result.stdout.strip())
+    except (TypeError, ValueError):
+        raise HTTPException(422, "Could not read this video's duration.")
+    if duration <= 0:
+        raise HTTPException(422, "This video has no usable duration.")
+    return duration
+
 def _run_analysis(job_id, filename, payload):
     JOBS[job_id]["status"] = "running"
     try:
-        transcript = transcribe(filename)
         clip_length = int(payload.get("clip_length", 30))
         clip_count = int(payload.get("clip_count", 10))
         if clip_length not in (30, 60):
@@ -314,16 +330,11 @@ def _run_analysis(job_id, filename, payload):
         if clip_count not in (5, 10, 20, 30, 40):
             clip_count = 10
         source = safe_upload(filename)
-        try:
-            highlights = analyze_video_with_gemini(source, transcript, clip_length, clip_count)
-            engine = "Gemini video understanding"
-        except Exception as gemini_error:
-            # Keep clip generation usable when Gemini is temporarily overloaded or unavailable.
-            highlights = find_highlights(transcript["segments"], transcript["duration"], clip_length, clip_count)
-            if not highlights:
-                raise gemini_error
-            engine = "Transcript fallback (Gemini temporarily unavailable)"
-        JOBS[job_id].update(status="completed", result={**transcript, "highlights": highlights, "analysis_engine": engine})
+        # Gemini already understands the video's audio and visuals. Run it first and
+        # defer the much slower local Whisper pass until captions are actually rendered.
+        transcript = {"duration": _video_duration(source), "segments": []}
+        highlights = analyze_video_with_gemini(source, transcript, clip_length, clip_count)
+        JOBS[job_id].update(status="completed", result={**transcript, "highlights": highlights, "analysis_engine": "Gemini video + audio"})
     except HTTPException as exc:
         JOBS[job_id].update(status="failed", error=str(exc.detail))
     except Exception as exc:
