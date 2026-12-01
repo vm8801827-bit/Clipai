@@ -333,8 +333,17 @@ def _run_analysis(job_id, filename, payload):
         # Gemini already understands the video's audio and visuals. Run it first and
         # defer the much slower local Whisper pass until captions are actually rendered.
         transcript = {"duration": _video_duration(source), "segments": []}
-        highlights = analyze_video_with_gemini(source, transcript, clip_length, clip_count)
-        JOBS[job_id].update(status="completed", result={**transcript, "highlights": highlights, "analysis_engine": "Gemini video + audio"})
+        try:
+            highlights = analyze_video_with_gemini(source, transcript, clip_length, clip_count)
+            engine = "Gemini video + audio"
+        except Exception as gemini_error:
+            # Only pay the Whisper transcription cost if Gemini is unavailable.
+            transcript = transcribe(filename)
+            highlights = find_highlights(transcript["segments"], transcript["duration"], clip_length, clip_count)
+            if not highlights:
+                raise gemini_error
+            engine = "Transcript fallback (Gemini temporarily unavailable)"
+        JOBS[job_id].update(status="completed", result={**transcript, "highlights": highlights, "analysis_engine": engine})
     except HTTPException as exc:
         JOBS[job_id].update(status="failed", error=str(exc.detail))
     except Exception as exc:
