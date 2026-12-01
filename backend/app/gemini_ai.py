@@ -17,14 +17,14 @@ def analyze_video_with_gemini(source, transcript, clip_length, limit):
             while video.state and video.state.name == "PROCESSING":
                 if time.time() > deadline:
                     raise RuntimeError("Gemini video processing timed out.")
-                time.sleep(5)
+                time.sleep(2)
                 video = client.files.get(name=video.name)
             if video.state and video.state.name == "FAILED":
                 raise RuntimeError("Gemini could not process this video.")
             transcript_text = " ".join("[%.1f-%.1f] %s" % (x["start"], x["end"], x["text"]) for x in transcript["segments"])
             prompt = (
-                "Act as an expert short-form video editor. Analyze the actual video visuals and audio "
-                "together with this timestamped transcript. Find up to %s distinct self-contained "
+                "Act as an expert short-form video editor. Analyze the actual video visuals and its original audio directly. "
+                "Use the timestamped transcript below when it is provided; it may be empty. Find up to %s distinct self-contained "
                 "moments, each exactly %s seconds when the source video is long enough (if the source is shorter, use its full duration). Do not choose by keywords alone. Prefer "
                 "visually clear actions or reactions, expressive faces and gestures, useful insights, surprising reveals, "
                 "demonstrations, story turns and satisfying payoffs. Describe only visible evidence in visual_notes; never invent visual events. Reject static filler, greetings, introductions, "
