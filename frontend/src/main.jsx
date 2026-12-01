@@ -111,7 +111,7 @@ function App(){
    <p className="hint">Gemini AI analyzes video visuals and speech to find complete, engaging moments. Review its hooks and reasons, then render your favourites in 9:16.</p>
    <div className="controls">
     <label>Clip length<select className="choice" value={duration} onChange={e=>setDuration(Number(e.target.value))}><option value="30">30 seconds</option><option value="60">60 seconds</option></select></label>
-    <label>Number of clips<select className="choice" value={clipCount} onChange={e=>setClipCount(Number(e.target.value))}><option value="10">10 clips</option><option value="20">20 clips</option><option value="30">30 clips</option><option value="40">40 clips</option></select></label>
+    <label>Number of clips<select className="choice" value={clipCount} onChange={e=>setClipCount(Number(e.target.value))}><option value="5">5 clips</option><option value="10">10 clips</option><option value="20">20 clips</option><option value="30">30 clips</option><option value="40">40 clips</option></select></label>
    </div>
    <label className="caption-toggle"><input type="checkbox" checked={captions} onChange={e=>setCaptions(e.target.checked)}/><Captions size={17}/> Burn subtitles into video</label>
    <label className="caption-toggle"><input type="checkbox" checked={hookTitles} onChange={e=>setHookTitles(e.target.checked)}/><Sparkles size={17}/> Add AI hook title for first 3.5 seconds</label>
