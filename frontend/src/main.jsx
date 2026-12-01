@@ -12,7 +12,11 @@ function App(){
  const api=import.meta.env.VITE_API_URL||'';
  async function readResponse(r){
    const raw=await r.text();let d={};
-   try{d=raw?JSON.parse(raw):{}}catch{throw new Error('Server se invalid response mila. Service restart/deploy ho sakta hai. Thodi der baad retry karein.')}
+   try{d=raw?JSON.parse(raw):{}}catch{
+     const status=r.status||'unknown';
+     if(status===502||status===503||status===504)throw new Error('Render server abhi wake/restart ho raha hai (HTTP '+status+'). 20 seconds baad Retry karein; aapka video dobara select karna pad sakta hai.');
+     throw new Error('Server ne valid JSON nahi bheja (HTTP '+status+'). Page refresh karke dobara try karein.');
+   }
    if(!r.ok)throw new Error(d.detail||d.error||('Request failed (HTTP '+r.status+').'));
    return d;
  }
@@ -24,8 +28,20 @@ function App(){
    const deadline=Date.now()+45*60*1000;
    while(Date.now()<deadline){
      await new Promise(resolve=>setTimeout(resolve,1000));
-     const r=await fetch(api+'/api/jobs/'+jobId);
-     const d=await readResponse(r);
+     let r,d,lastError;
+     for(let attempt=0;attempt<3;attempt++){
+       try{
+         r=await fetch(api+'/api/jobs/'+jobId);
+         d=await readResponse(r);
+         lastError=null;
+         break;
+       }catch(e){
+         lastError=e;
+         if(attempt===2)throw e;
+         await new Promise(resolve=>setTimeout(resolve,2000*(attempt+1)));
+       }
+     }
+     if(lastError)throw lastError;
      if(onUpdate)onUpdate(d);
      if(d.status==='completed')return d.result;
      if(d.status==='failed')throw new Error(d.error||'Video processing failed.');
