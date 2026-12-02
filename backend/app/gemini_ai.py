@@ -1,6 +1,9 @@
 import json
 import os
 import time
+import subprocess
+import tempfile
+from pathlib import Path
 from fastapi import HTTPException
 
 def analyze_video_with_gemini(source, transcript, clip_length, limit):
@@ -11,7 +14,19 @@ def analyze_video_with_gemini(source, transcript, clip_length, limit):
         from google import genai
         from google.genai import types
         client = genai.Client(api_key=key)
-        video = client.files.upload(file=str(source))
+        # Create a lightweight analysis proxy: preserve full duration/audio and timestamps,
+        # but reduce video resolution and frame rate to cut upload + Gemini processing time.
+        proxy_path = Path(tempfile.gettempdir()) / ("clipai-analysis-" + str(os.getpid()) + "-" + str(time.time_ns()) + ".mp4")
+        proxy_result = subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-i", str(source), "-vf", "scale='min(640,iw)':-2,fps=2",
+             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-threads", "2",
+             "-c:a", "aac", "-b:a", "64k", "-ac", "1", "-movflags", "+faststart", str(proxy_path)],
+            capture_output=True, text=True, timeout=900
+        )
+        if proxy_result.returncode:
+            proxy_path.unlink(missing_ok=True)
+            raise RuntimeError("Could not prepare a smaller video for fast AI analysis.")
+        video = client.files.upload(file=str(proxy_path))
         try:
             deadline = time.time() + 600
             while video.state and video.state.name == "PROCESSING":
@@ -105,6 +120,7 @@ def analyze_video_with_gemini(source, transcript, clip_length, limit):
                 client.files.delete(name=video.name)
             except Exception:
                 pass
+            proxy_path.unlink(missing_ok=True)
     except HTTPException:
         raise
     except Exception as exc:
