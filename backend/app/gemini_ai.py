@@ -36,7 +36,7 @@ def analyze_video_with_gemini(source, transcript, clip_length, limit):
                 '{"clips":[{"start":12.3,"end":42.1,"hook":"short title","reason":"why engaging","quality_score":85,"motion_score":90,"visual_notes":"person stands, turns and gestures toward the object"}]}. '
                 "Score editorial quality, not guaranteed virality. Transcript: %s"
             ) % (limit, clip_length, transcript_text[:24000])
-            model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+            model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
             generation_config = types.GenerateContentConfig(
                 response_mime_type="application/json", temperature=0.2, max_output_tokens=5000
             )
