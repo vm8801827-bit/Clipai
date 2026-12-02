@@ -18,7 +18,7 @@ def analyze_video_with_gemini(source, transcript, clip_length, limit):
         # but reduce video resolution and frame rate to cut upload + Gemini processing time.
         proxy_path = Path(tempfile.gettempdir()) / ("clipai-analysis-" + str(os.getpid()) + "-" + str(time.time_ns()) + ".mp4")
         proxy_result = subprocess.run(
-            ["ffmpeg", "-nostdin", "-y", "-i", str(source), "-vf", "scale='min(640,iw)':-2,fps=2",
+            ["ffmpeg", "-nostdin", "-y", "-i", str(source), "-vf", "scale='min(480,iw)':-2,fps=1",
              "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-threads", "2",
              "-c:a", "aac", "-b:a", "64k", "-ac", "1", "-movflags", "+faststart", str(proxy_path)],
             capture_output=True, text=True, timeout=900
