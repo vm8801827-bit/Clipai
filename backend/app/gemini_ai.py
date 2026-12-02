@@ -124,4 +124,35 @@ def analyze_video_with_gemini(source, transcript, clip_length, limit):
     except HTTPException:
         raise
     except Exception as exc:
+        # Gemini may reject Render's outbound IP by geolocation. Fall back to
+        # transcript-based highlights so generation does not fail completely.
+        if "USER LOCATION IS NOT SUPPORTED" in str(exc).upper():
+            duration = float(transcript.get("duration", 0) or 0)
+            segments = transcript.get("segments", [])
+            target = min(float(clip_length), duration)
+            if target >= 3 and segments:
+                candidates = []
+                step = max(3.0, target / 4.0)
+                start = 0.0
+                while start + target <= duration + 0.01:
+                    end = min(duration, start + target)
+                    matched = [s for s in segments if s.get("start", 0) < end and s.get("end", 0) > start]
+                    words = sum(len(str(s.get("text", "")).split()) for s in matched)
+                    if words:
+                        candidates.append({"start": round(start, 2), "end": round(end, 2),
+                            "duration": round(end-start, 2), "score": min(99, 30 + words),
+                            "motion_score": 0, "hook": "Transcript highlight",
+                            "reason": "Selected from speech density; Gemini visual analysis unavailable.",
+                            "visual_notes": "Not analyzed",
+                            "text": " ".join(str(s.get("text", "")) for s in matched)[:600]})
+                    start += step
+                candidates.sort(key=lambda x: x["score"], reverse=True)
+                selected = []
+                for clip in candidates:
+                    if all(clip["end"] <= old["start"] or clip["start"] >= old["end"] for old in selected):
+                        selected.append(clip)
+                    if len(selected) >= limit:
+                        break
+                if selected:
+                    return selected
         raise HTTPException(502, "Gemini video analysis failed: " + str(exc)[:350])
