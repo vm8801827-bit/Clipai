@@ -71,11 +71,19 @@ function App(){
    catch(e){setError(e.message);}finally{setBusy(false);setStage('');}
  }
  async function generateAll(){
-   if(!uploaded)return;
+   if(!file&&!uploaded)return;
    setBusy(true);setError('');setClips([]);setSelectedMoments([]);setClipProgress({done:0,total:0});
    try{
+     let video=uploaded;
+     if(!video&&file){
+       setStage('Uploading selected video…');setUploadProgress(0);
+       const fd=new FormData();fd.append('file',file);
+       const response=await fetch(api+'/api/upload',{method:'POST',body:fd});
+       video=await readResponse(response);setUploaded(video);setUploadProgress(100);
+     }
+     if(!video)throw new Error('Please select a video first.');
      setStage('Transcribing video and ranking highlight moments…');
-     const job=await request('/api/analyze',{filename:uploaded.filename,clip_length:Number(duration),clip_count:Number(clipCount)});
+     const job=await request('/api/analyze',{filename:video.filename,clip_length:Number(duration),clip_count:Number(clipCount)});
      const data=await waitForJob(job.job_id);setAnalysis(data);
      const moments=(data.highlights||[]).slice(0,Number(clipCount));
      if(!moments.length)throw new Error('Is video mein clear speech/moments nahi mile. Audio wala video try karein.');
@@ -118,7 +126,7 @@ function App(){
   <section className="workspace">
    <div className="panel-head"><div><div className="step">01 / VIDEO</div><h2>Upload your long video</h2></div><Film size={22}/></div>
    <label className="drop"><input type="file" accept="video/mp4,video/quicktime,video/webm,.m4v" onChange={e=>{setFile(e.target.files?.[0]||null);setUploaded(null);resetOutput();}}/><Upload size={28}/><strong>{file?file.name:'Choose a video from your device'}</strong><span>{file?Math.round(file.size/1024/1024)+' MB · Ready':'MP4, MOV or WEBM'}</span></label>
-   <button className="primary" disabled={!file||busy} onClick={upload}><Upload size={17}/> Upload video</button>
+   <p className="hint">Video upload starts automatically when you tap Generate clips.</p>
    <div className="link-import"><div className="step">OR PASTE A PUBLIC VIDEO LINK</div><input aria-label="Video link" type="url" placeholder="YouTube, TikTok, Instagram, Facebook, Twitch or X" value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)}/><button className="secondary" disabled={!sourceUrl.trim()||busy} onClick={importUrl}>Import video link</button><small>Public videos only. Private/login-required links may not work.</small></div>
    {uploaded&&<div className="success"><CheckCircle2 size={17}/> Video ready: {uploaded.original_name||uploaded.filename}</div>}
    {busy&&stage.includes('Uploading')&&<div className="progress">{stage}<b>{uploadProgress}%</b><div className="upload-track"><span style={{width:uploadProgress+'%'}}/></div></div>}
@@ -133,7 +141,7 @@ function App(){
    <label className="caption-toggle"><input type="checkbox" checked={hookTitles} onChange={e=>setHookTitles(e.target.checked)}/><Sparkles size={17}/> Add AI hook title for first 3.5 seconds</label>
    <label className="style-select">Output format<select className="choice" value={aspect} onChange={e=>setAspect(e.target.value)}><option value="9:16">9:16 · Vertical Shorts / Reels</option><option value="1:1">1:1 · Square post</option><option value="16:9">16:9 · Landscape video</option></select></label>
    <div className="format"><span>OUTPUT</span><strong>{aspect} <small>{aspect==='9:16'?'VERTICAL SHORT VIDEO':aspect==='1:1'?'SQUARE VIDEO':'LANDSCAPE VIDEO'}</small></strong></div>
-   <button className="primary render" disabled={!uploaded||busy} onClick={generateAll}>{busy?<LoaderCircle className="spin" size={17}/>:<Sparkles size={17}/>} {busy?'Working…':'Find highlight moments'}</button>
+   <button className="primary render" disabled={(!file&&!uploaded)||busy} onClick={generateAll}>{busy?<LoaderCircle className="spin" size={17}/>:<Sparkles size={17}/>} {busy?'Working…':'Generate clips'}</button>
    {analysis&&selectedMoments.length>0&&<div className="analysis"><div className="panel-head"><div><div className="step">03 / REVIEW HIGHLIGHTS</div><h2>Choose your moments</h2></div><span className="tag">{selectedMoments.filter(m=>m.selected).length} SELECTED</span></div><p className="hint">Gemini evaluates the actual video and transcript. Scores are editorial estimates, not guaranteed viral predictions. Untick anything you do not want.</p><div className="engine-note"><b>Analysis engine:</b> {analysis.analysis_engine||"AI video analysis"}{analysis.analysis_engine&&analysis.analysis_engine.toLowerCase().includes("fallback")&&<span> · Transcript-only fallback was used; visual understanding was unavailable for this run.</span>}</div>{selectedMoments.map(m=><div className="highlight" key={m.id}><input type="checkbox" checked={!!m.selected} disabled={busy} onChange={e=>setSelectedMoments(old=>old.map(x=>x.id===m.id?{...x,selected:e.target.checked}:x))}/><span className="score">{Math.round(m.score)}</span><span className="moment"><b>{Math.floor(m.start/60)}:{String(Math.floor(m.start%60)).padStart(2,'0')} · {Math.round(m.duration)} sec</b><strong>{m.hook||'AI selected moment'}</strong><small>{m.reason||m.text}</small><small>Motion detection: {Math.round(m.motion_score??50)}/100</small><small>{m.visual_notes}</small><span className="trim-fields"><label>Start (sec)<input type="number" min="0" step="0.5" value={m.start} disabled={busy} onChange={e=>setSelectedMoments(old=>old.map(x=>x.id===m.id?{...x,start:Math.max(0,Number(e.target.value)||0)}:x))}/></label><label>Length (sec)<input type="number" min="1" max={duration} step="1" value={m.duration} disabled={busy} onChange={e=>setSelectedMoments(old=>old.map(x=>x.id===m.id?{...x,duration:Math.max(1,Math.min(Number(duration),Number(e.target.value)||1))}:x))}/></label></span></span></div>)}<label className="style-select">Caption style<select className="choice" value={captionStyle} onChange={e=>setCaptionStyle(e.target.value)}><option value="classic">Classic white</option><option value="bold">Bold highlight</option><option value="minimal">Minimal clean</option></select></label><button className="primary render" disabled={busy||!selectedMoments.some(m=>m.selected)} onClick={renderSelected}><Scissors size={17}/> Create selected clips</button></div>}
    {busy&&!stage.includes('Uploading')&&<div className="progress">{stage}{clipProgress.total>0&&<><b>{clipProgress.done} / {clipProgress.total} clips ready</b><div className="upload-track"><span style={{width:(clipProgress.done/clipProgress.total*100)+'%'}}/></div></>}</div>}
    {error&&<div className="error">{error}</div>}
