@@ -78,8 +78,16 @@ function App(){
      if(!video&&file){
        setStage('Uploading selected video…');setUploadProgress(0);
        const fd=new FormData();fd.append('file',file);
-       const response=await fetch(api+'/api/upload',{method:'POST',body:fd});
-       video=await readResponse(response);setUploaded(video);setUploadProgress(100);
+       video=await new Promise((resolve,reject)=>{
+         const xhr=new XMLHttpRequest();xhr.open('POST',api+'/api/upload');xhr.timeout=30*60*1000;
+         xhr.upload.onprogress=e=>{if(e.lengthComputable)setUploadProgress(Math.round(e.loaded/e.total*100));};
+         xhr.onload=()=>{let body={};try{body=xhr.responseText?JSON.parse(xhr.responseText):{};}catch{reject(new Error('Server ne invalid response diya. Upload retry karein.'));return;}
+           if(xhr.status>=200&&xhr.status<300)resolve(body);else reject(new Error(body.detail||'Upload failed (HTTP '+xhr.status+').'));};
+         xhr.onerror=()=>reject(new Error('Network connection lost. Stable Wi-Fi ya smaller video try karein.'));
+         xhr.ontimeout=()=>reject(new Error('Upload timeout. Free server ki upload limit ho sakti hai.'));
+         xhr.send(fd);
+       });
+       setUploaded(video);setUploadProgress(100);
      }
      if(!video)throw new Error('Please select a video first.');
      setStage('Transcribing video and ranking highlight moments…');
